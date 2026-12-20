@@ -97,6 +97,10 @@ static class ReviewLine
     // Local tools that press keys in another app: a sum entered in Calculator.
     static readonly HashSet<string> entersApps = new(StringComparer.OrdinalIgnoreCase) { "calculate" };
 
+    /// Adds the review row for an action kind an area of local actions registered: what it can do,
+    /// and the reason shown when it asks. A kind that is already known keeps its row.
+    public static void RegisterKind(string kind, ActionEffect effect, string? reason = null) => kinds[kind] = (effect, reason);
+
     // Key chords, written with their modifiers in the order ctrl, alt, shift, win.
     static readonly Dictionary<string, ActionEffect> chords = new(StringComparer.OrdinalIgnoreCase)
     {

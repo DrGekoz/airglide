@@ -13,7 +13,20 @@ static partial class LocalActions
         "window", "system", "power", "mediakey", "timer", "remind", "note", "todo", "clipboard", "files", "recycle", "web", "info", "text"
     };
 
-    public static bool Handled(string action) => Array.IndexOf(Kinds, action) >= 0;
+    public static bool Handled(string action) => Array.IndexOf(Kinds, action) >= 0 || AreaKinds.ContainsKey(action);
+
+    // Areas of commands added after the first grammar (browser, window layout, apps …) live in their own
+    // partial files and register here from a module initializer, so no two areas edit the same file.
+    static readonly List<(string Kind, Func<string, Step?> Parse)> AreaParsers = new();
+    static readonly Dictionary<string, string> AreaKinds = new(StringComparer.Ordinal);
+
+    /// One area registers its kind, the label the bar shows while it runs, and the parser for its words.
+    public static void RegisterArea(string kind, string label, Func<string, Step?> parse)
+    {
+        if (AreaKinds.TryAdd(kind, label)) AreaParsers.Add((kind, parse));
+    }
+
+    static string AreaLabel(string action) => AreaKinds.TryGetValue(action, out string? label) ? label : "Answering";
 
     /// What the bar says while one of these runs.
     public static string Progress(string action) => action switch
@@ -30,7 +43,7 @@ static partial class LocalActions
         "web" => "Opening the web",
         "info" => "Reading this PC",
         "text" => "Changing the clipboard",
-        _ => "Answering"
+        _ => AreaLabel(action)
     };
 
     static Step Act(string kind, string verb, string title = "", params double[] values) =>
@@ -94,8 +107,12 @@ static partial class LocalActions
         if (cleaned.Length == 0) return null;
         // Spoken numbers become digits, the way the chart grammar already reads them.
         string text = ChartText.Numerals(cleaned);
-        return Window(text) ?? System(text) ?? Power(text) ?? Media(text) ?? Timer(text) ?? Time(text) ??
+        Step? known = Window(text) ?? System(text) ?? Power(text) ?? Media(text) ?? Timer(text) ?? Time(text) ??
             MathOrConvert(text) ?? Notes(text) ?? Clipboard(text) ?? Files(text) ?? Web(text) ?? Info(text);
+        if (known != null) return known;
+        foreach (var area in AreaParsers)
+            if (area.Parse(text) is { } step) return step;
+        return null;
     }
 
     // ── windows ────────────────────────────────────────────────────────────────────────────────

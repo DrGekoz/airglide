@@ -9,8 +9,18 @@ namespace Airglide;
 
 /// Carries out the model-less commands LocalActions reads: window and system control, timers,
 /// notes and lists, files, the web and the clipboard. Runs on the Windows side of Tools.Perform.
-static class LocalActionsRunner
+static partial class LocalActionsRunner
 {
+    // Action kinds an area file owns (browser, window layout, apps …) register their runner here
+    // from a module initializer, so each area keeps to its own files.
+    static readonly Dictionary<string, Func<Step, Desktop?, CancellationToken, Task<string>>> Areas = new(StringComparer.Ordinal);
+
+    public static void RegisterArea(string kind, Func<Step, Desktop?, CancellationToken, Task<string>> run) => Areas[kind] = run;
+
+    static Task<string> Area(Step step, Desktop? desktop, CancellationToken token) =>
+        Areas.TryGetValue(step.Action, out var handler) ? handler(step, desktop, token)
+            : throw new UserIssue("Unknown command.");
+
     public static async Task<string> Run(Step step, Desktop? desktop, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -30,7 +40,7 @@ static class LocalActionsRunner
             "recycle" => Recycle(step),
             "web" => Web(step),
             "info" => Info(step),
-            _ => throw new UserIssue("Unknown command.")
+            _ => await Area(step, desktop, token)
         };
     }
 
