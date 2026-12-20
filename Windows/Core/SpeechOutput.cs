@@ -79,6 +79,9 @@ sealed partial class SpeechOutput
     readonly SynthesizerLoader synthesizerLoader;
     readonly AudioPlaying audioPlayer;
     readonly LocalSpeechPlaying localSpeech;
+    /// The local Kokoro voice, when the settings ask for it. The Windows half makes one;
+    /// checks hand in a stand-in.
+    readonly SpeechSynthesizing? kokoroSynth;
     readonly TimeSpan cooldown;
     readonly double echoWindow;
     readonly int maxRetries;
@@ -100,7 +103,8 @@ sealed partial class SpeechOutput
         TimeSpan? cooldown = null,
         double echoWindow = 1.5,
         int maxRetries = 1,
-        TimeSpan? retryDelay = null)
+        TimeSpan? retryDelay = null,
+        SpeechSynthesizing? kokoroSynthesizer = null)
     {
         this.defaults = defaults ?? UserDefaults.Standard;
         this.settings = (settings ?? SpeechSettings.Load(this.defaults)).Normalized();
@@ -109,6 +113,7 @@ sealed partial class SpeechOutput
         this.synthesizerLoader = synthesizerLoader ?? (() => throw new UserIssue("Enter your ElevenLabs API key in Voice settings."));
         this.audioPlayer = audioPlayer ?? new NoAudio();
         this.localSpeech = localSpeech ?? new NoAudio();
+        this.kokoroSynth = kokoroSynthesizer;
         this.cooldown = cooldown ?? TimeSpan.FromMilliseconds(160);
         this.echoWindow = echoWindow;
         this.maxRetries = Math.Max(0, maxRetries);
@@ -120,6 +125,9 @@ sealed partial class SpeechOutput
         ref LocalSpeechPlaying? localSpeech);
     /// The Windows half answers whether an ElevenLabs key is saved.
     static partial void StoredKey(ref bool stored);
+    /// The Windows half supplies the local Kokoro voice, when the settings choose it.
+    public static Func<SpeechSettings, SpeechSynthesizing?>? LocalVoiceFactory { get; set; }
+    static SpeechSynthesizing? LocalVoice(SpeechSettings settings) => LocalVoiceFactory?.Invoke(settings);
 
     public bool IsInputSuppressed => Speaking || listeningGated || DateTimeOffset.Now < suppressInputUntil;
 
@@ -141,9 +149,10 @@ sealed partial class SpeechOutput
     {
         if (!settings.Enabled && !settings.FallbackToLocalSpeech)
         {
-            bool stored = false;
-            if (hasStoredKey != null) stored = hasStoredKey();
-            else StoredKey(ref stored);
+            // Kokoro runs on this PC with no key of its own.
+            bool stored = settings.UsesKokoro;
+            if (!stored && hasStoredKey != null) stored = hasStoredKey();
+            else if (!stored) StoredKey(ref stored);
             if (!stored)
             {
                 openVoice?.Invoke();
@@ -295,7 +304,9 @@ sealed partial class SpeechOutput
         SpeechSynthesizing client;
         try
         {
-            client = await synthesizerLoader();
+            client = settings.UsesKokoro
+                ? kokoroSynth ?? LocalVoice(settings) ?? throw new UserIssue("The local Kokoro voice is not available in this build.")
+                : await synthesizerLoader();
         }
         catch (Exception error) when (settings.FallbackToLocalSpeech && error is not OperationCanceledException)
         {
@@ -308,7 +319,8 @@ sealed partial class SpeechOutput
 
         cancel.ThrowIfCancellationRequested();
         if (generation != token) throw new OperationCanceledException();
-        if (!settings.HasValidVoiceID)
+        // Kokoro needs no key and its voice comes from the settings; only ElevenLabs has a voice ID to check.
+        if (!settings.UsesKokoro && !settings.HasValidVoiceID)
         {
             if (!settings.FallbackToLocalSpeech) throw new UserIssue("Enter an ElevenLabs voice ID.");
             BeginSpeaking(item);

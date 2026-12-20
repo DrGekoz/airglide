@@ -24,6 +24,9 @@ record SpeechSettings
 {
     public const string Account = "ElevenLabs";
     public const string StorageKey = "spokenReplies";
+    // The voice providers: ElevenLabs in the cloud, the same as before, or Kokoro on this PC.
+    public const string ElevenLabsProvider = "elevenlabs";
+    public const string KokoroProvider = "kokoro";
 
     public bool Enabled { get; set; }
     public string VoiceID { get; set; } = "JBFqnCBsd6RMkjVDRZzb";
@@ -31,6 +34,16 @@ record SpeechSettings
     public SpeechSelectionMode Mode { get; set; } = SpeechSelectionMode.AllReplies;
     public string VoiceName { get; set; } = "";
     public bool FallbackToLocalSpeech { get; set; }
+    /// "elevenlabs" or "kokoro". Settings saved before the choice existed are ElevenLabs.
+    public string Provider { get; set; } = ElevenLabsProvider;
+    /// The Kokoro voice of kokoro-en-v0_19, by name, such as bm_lewis.
+    public string KokoroVoice { get; set; } = KokoroCatalog.Default;
+    /// How fast Kokoro reads: 1 is its own pace.
+    public double KokoroSpeed { get; set; } = 1.0;
+
+    /// True when replies, selections and previews go to the local Kokoro voice.
+    [JsonIgnore]
+    public bool UsesKokoro => string.Equals(Provider, KokoroProvider, StringComparison.OrdinalIgnoreCase);
 
     /// The name the settings window has always used for the voice ID.
     [JsonIgnore]
@@ -58,12 +71,20 @@ record SpeechSettings
         }
     }
 
-    public SpeechSettings Normalized() => this with
+    public SpeechSettings Normalized()
     {
-        VoiceID = (VoiceID ?? "").Trim(),
-        Model = (Model ?? "").Trim(),
-        VoiceName = (VoiceName ?? "").Trim()
-    };
+        string provider = (Provider ?? "").Trim();
+        var voice = KokoroCatalog.Find(KokoroVoice) ?? KokoroCatalog.Find(KokoroCatalog.Default)!;
+        return this with
+        {
+            VoiceID = (VoiceID ?? "").Trim(),
+            Model = (Model ?? "").Trim(),
+            VoiceName = (VoiceName ?? "").Trim(),
+            Provider = provider.Length == 0 ? ElevenLabsProvider : provider,
+            KokoroVoice = voice.Name,
+            KokoroSpeed = KokoroCatalog.Speed(KokoroSpeed)
+        };
+    }
 }
 
 /// Turns text into audio that an AudioPlaying can play.

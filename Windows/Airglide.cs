@@ -265,6 +265,8 @@ sealed partial class Bar : Window, IDisposable
             ? bar.IsMouseOver : null;
         session.OpenSettings = () => Configure();
         session.OpenVoice = ConfigureVoice;
+        // Read-aloud commands from the model-less grammar speak through the session's voice.
+        LocalActions.Speak = text => session.Announce(text);
         // Voice settings once lived with the models. They move to the speech output the first time.
         if (!UserDefaults.Standard.Has(SpeechSettings.StorageKey) && prefs.Voice.Enabled)
             try { session.SetOutput(session.Output with { Enabled = true, VoiceID = prefs.Voice.VoiceID, Model = prefs.Voice.Model }); }

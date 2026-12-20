@@ -82,7 +82,16 @@ static class ReviewLine
         ["readAloud"] = (ActionEffect.Private, "it reads your selection aloud"),
         ["listShortcuts"] = (ActionEffect.Private, "it lists your installed shortcuts"),
         ["runShortcut"] = (ActionEffect.Risky, "it runs a shortcut"),
-        ["productivity"] = (ActionEffect.Risky, "it changes your calendar, prepares an order or opens a link")
+        ["productivity"] = (ActionEffect.Risky, "it changes your calendar, prepares an order or opens a link"),
+        // The model-less commands LocalActions reads: harmless control of this PC, Airglide's own
+        // notes and folders, the clipboard the person asked to read, and the things that can lose work.
+        ["window"] = (ActionEffect.Harmless, null), ["system"] = (ActionEffect.Harmless, null),
+        ["mediakey"] = (ActionEffect.Harmless, null), ["web"] = (ActionEffect.Harmless, null),
+        ["text"] = (ActionEffect.Harmless, null), ["power"] = (ActionEffect.Risky, "it shuts down or restarts this PC"),
+        ["timer"] = (ActionEffect.OwnFiles, null), ["remind"] = (ActionEffect.OwnFiles, null),
+        ["note"] = (ActionEffect.OwnFiles, null), ["todo"] = (ActionEffect.OwnFiles, null),
+        ["files"] = (ActionEffect.OwnFiles, null), ["recycle"] = (ActionEffect.Deletes, "it empties the Recycle Bin"),
+        ["clipboard"] = (ActionEffect.ReadsSelection, null), ["info"] = (ActionEffect.None, null)
     };
 
     // Local tools that press keys in another app: a sum entered in Calculator.
@@ -110,7 +119,10 @@ static class ReviewLine
         ["ctrl+y"] = ActionEffect.CanLoseWork, ["ctrl+shift+z"] = ActionEffect.CanLoseWork,
         ["alt+s"] = ActionEffect.Sends,
         ["win+r"] = ActionEffect.Risky, ["win+x"] = ActionEffect.Risky, ["win+i"] = ActionEffect.Risky, ["win+l"] = ActionEffect.Risky,
-        ["ctrl+shift+escape"] = ActionEffect.Risky, ["ctrl+alt+delete"] = ActionEffect.Risky
+        ["ctrl+shift+escape"] = ActionEffect.Risky, ["ctrl+alt+delete"] = ActionEffect.Risky,
+        ["ctrl+shift+v"] = ActionEffect.ChangesContent, ["ctrl+h"] = ActionEffect.Harmless, ["ctrl+j"] = ActionEffect.Harmless,
+        ["ctrl+d"] = ActionEffect.Harmless, ["ctrl+g"] = ActionEffect.Harmless, ["ctrl+shift+s"] = ActionEffect.ChangesContent,
+        ["f11"] = ActionEffect.Harmless, ["ctrl+slash"] = ActionEffect.ChangesContent
     };
 
     // Words on a control, or in the description of a step, that make it ask every time.

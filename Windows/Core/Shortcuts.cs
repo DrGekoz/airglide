@@ -49,13 +49,23 @@ sealed record Shortcut(string Name, string Keys, string Purpose, ActionRisk Risk
         new("scroll down", "", "scroll down", ActionRisk.Harmless, Wheel: -360),
         new("scroll up", "", "scroll up", ActionRisk.Harmless, Wheel: 360),
         new("minimize window", "", "minimize", ActionRisk.Harmless, Window: "minimize"),
-        new("maximize window", "", "maximize", ActionRisk.Harmless, Window: "maximize")
+        new("maximize window", "", "maximize", ActionRisk.Harmless, Window: "maximize"),
+        // More of the everyday browser and editor keys, each still only from this fixed list.
+        new("paste plain", "Ctrl+Shift+V", "paste without its formatting", ActionRisk.ChangesContent, "v", KeyModifiers.Ctrl | KeyModifiers.Shift),
+        new("history", "Ctrl+H", "open the history", ActionRisk.Harmless, "h", KeyModifiers.Ctrl),
+        new("downloads page", "Ctrl+J", "open the downloads page", ActionRisk.Harmless, "j", KeyModifiers.Ctrl),
+        new("bookmark", "Ctrl+D", "bookmark this page", ActionRisk.Harmless, "d", KeyModifiers.Ctrl),
+        new("zoom reset", "Ctrl+0", "reset the zoom", ActionRisk.Harmless, "0", KeyModifiers.Ctrl),
+        new("go to line", "Ctrl+G", "go to a line", ActionRisk.Harmless, "g", KeyModifiers.Ctrl),
+        new("save as", "Ctrl+Shift+S", "save as", ActionRisk.ChangesContent, "s", KeyModifiers.Ctrl | KeyModifiers.Shift),
+        new("full screen", "F11", "full screen", ActionRisk.Harmless, "f11"),
+        new("comment line", "Ctrl+/", "comment or uncomment the line", ActionRisk.ChangesContent, "slash", KeyModifiers.Ctrl)
     };
 
     /// The part of every model contract that offers these actions. They need no screenshot, and each one waits for review.
     public const string Contract = """
     To act in the app the user is using, return one action; the user approves each one first:
-    Keys: {"action":"shortcut","text":"close tab"} with text one of close tab, new tab, new window, reopen tab, next tab, previous tab, back, forward, refresh, copy, paste, cut, select all, undo, redo, save, find, zoom in, zoom out, close window, minimize window, maximize window, scroll up, scroll down, page up, page down, top, bottom, enter, escape, tab, backspace, new line, delete word.
+    Keys: {"action":"shortcut","text":"close tab"} with text one of close tab, new tab, new window, reopen tab, next tab, previous tab, back, forward, refresh, copy, paste, cut, select all, undo, redo, save, find, zoom in, zoom out, close window, minimize window, maximize window, scroll up, scroll down, page up, page down, top, bottom, enter, escape, tab, backspace, new line, delete word, paste plain, history, downloads page, bookmark, zoom reset, go to line, save as, full screen, comment line.
     Type into the focused field: {"action":"type","text":"hello"}. Click a button or menu by its visible name: {"action":"click","text":"Save"}. Open or switch to an app: {"action":"open","text":"Notepad"}.
     Return the action instead of explaining how to do it.
     """;
@@ -155,6 +165,14 @@ sealed record Shortcut(string Name, string Keys, string Purpose, ActionRisk Risk
         Add("save", "save", "save this", "save it", "save the file", "save the document", "save file");
         Add("new line", "new line", "start a new line", "add a new line", "insert a new line");
         Add("delete word", "delete the last word", "delete last word", "delete the previous word", "delete previous word");
+        Add("paste plain", "paste as plain text", "paste plain", "paste plain text", "paste without formatting", "paste as text");
+        Add("history", "open history", "open my history", "show history", "show my history", "browser history");
+        Add("downloads page", "show downloads", "show my downloads", "browser downloads", "downloads page", "show downloads page");
+        Add("bookmark", "bookmark this page", "bookmark this", "bookmark the page", "bookmark");
+        Add("zoom reset", "zoom reset", "reset zoom", "reset the zoom", "zoom to 100%");
+        Add("go to line", "go to line");
+        Add("save as", "save as");
+        Add("comment line", "comment this line", "comment line", "uncomment this line");
         return map;
     }
 

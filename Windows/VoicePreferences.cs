@@ -26,6 +26,12 @@ sealed class VoicePreferences : DockPanel
 
     readonly StackPanel form = new();
     readonly StackPanel voiceSection = new();
+    readonly StackPanel elevenSection = new();
+    readonly StackPanel kokoroSection = new();
+    readonly ComboBox provider = new();
+    readonly ComboBox kokoroVoices = new();
+    readonly TextBox kokoroSpeed = new() { MinWidth=90 };
+    readonly TextBlock kokoroState;
     readonly CheckBox enabled = new() { Content="Speak replies",Margin=new(0,6,0,0) };
     readonly ComboBox mode = new();
     readonly CheckBox fallback = new() { Content="Use Windows speech when ElevenLabs key is missing",Margin=new(0,10,0,0) };
@@ -92,13 +98,19 @@ sealed class VoicePreferences : DockPanel
         Add(form,fallback);
         Note("Speech output toggles independently from microphone listening. When set to selected content only, Airglide speaks only items you explicitly ask to read aloud.");
 
-        Heading("ElevenLabs",16);
-        Heading("API key · Blank keeps saved key");
-        Add(form,key);
-        Note("🔒  Stored separately in Windows Credential Manager");
-        Add(form,remove);
+        Heading("Voice provider",16);
+        provider.Items.Add(new ComboBoxItem { Content="Kokoro · on this PC",Tag=SpeechSettings.KokoroProvider });
+        provider.Items.Add(new ComboBoxItem { Content="ElevenLabs · cloud",Tag=SpeechSettings.ElevenLabsProvider });
+        Add(form,provider);
+        Note("Kokoro speaks on this PC with a male voice, no key and no network. ElevenLabs sends each reply to the cloud.");
 
-        form.Children.Add(voiceSection);
+        Heading("ElevenLabs",16,elevenSection);
+        Heading("API key · Blank keeps saved key",13,elevenSection);
+        Add(elevenSection,key);
+        Note("🔒  Stored separately in Windows Credential Manager",elevenSection);
+        Add(elevenSection,remove);
+
+        elevenSection.Children.Add(voiceSection);
         Heading("Voice ID",13,voiceSection);
         var idRow=Row(voiceID,load);
         idRow.HorizontalAlignment=HorizontalAlignment.Left;
@@ -109,9 +121,20 @@ sealed class VoicePreferences : DockPanel
         selectedVoice=Note("",voiceSection);
         Heading("Speech model",13,voiceSection);
         Add(voiceSection,model);
+        form.Children.Add(elevenSection);
+
+        Heading("Kokoro",16,kokoroSection);
+        Heading("Voice",13,kokoroSection);
+        foreach (var voice in KokoroCatalog.All) kokoroVoices.Items.Add(new ComboBoxItem { Content=voice.Label,Tag=voice.Name });
+        Add(kokoroSection,kokoroVoices);
+        Heading("Speed · 1.0 is its own pace",13,kokoroSection);
+        Add(kokoroSection,kokoroSpeed);
+        kokoroState=Note("",kokoroSection);
+        form.Children.Add(kokoroSection);
+
         preview.HorizontalAlignment=HorizontalAlignment.Left;
         preview.Margin=new(0,12,0,0);
-        voiceSection.Children.Add(preview);
+        form.Children.Add(preview);
 
         enabled.Click+=(_,_)=>Edit(()=>settings.Enabled=enabled.IsChecked==true);
         fallback.Click+=(_,_)=>Edit(()=>
@@ -122,6 +145,19 @@ sealed class VoicePreferences : DockPanel
         mode.SelectionChanged+=(_,_)=>Edit(()=>
         {
             if (mode.SelectedItem is ComboBoxItem { Tag: SpeechSelectionMode chosen }) settings.Mode=chosen;
+        });
+        provider.SelectionChanged+=(_,_)=>Edit(()=>
+        {
+            if (provider.SelectedItem is ComboBoxItem { Tag: string chosen }) settings.Provider=chosen;
+        });
+        kokoroVoices.SelectionChanged+=(_,_)=>Edit(()=>
+        {
+            if (kokoroVoices.SelectedItem is ComboBoxItem { Tag: string name }) settings.KokoroVoice=name;
+        });
+        kokoroSpeed.TextChanged+=(_,_)=>Edit(()=>
+        {
+            if (double.TryParse(kokoroSpeed.Text.Trim(),NumberStyles.Float,CultureInfo.InvariantCulture,out double speed))
+                settings.KokoroSpeed=KokoroCatalog.Speed(speed);
         });
         key.PasswordChanged+=(_,_)=>Edit(()=>voices=Array.Empty<Voice.Choice>());
         remove.Click+=(_,_)=>Edit(()=>
@@ -189,12 +225,22 @@ sealed class VoicePreferences : DockPanel
         try
         {
             bool removing=remove.IsChecked==true;
+            bool kokoro=settings.UsesKokoro;
             enabled.IsChecked=settings.Enabled;
-            enabled.IsEnabled=!(removing && !settings.FallbackToLocalSpeech);
+            enabled.IsEnabled=kokoro || !(removing && !settings.FallbackToLocalSpeech);
             fallback.IsChecked=settings.FallbackToLocalSpeech;
             mode.SelectedItem=mode.Items.Cast<ComboBoxItem>().First(item=>(SpeechSelectionMode)item.Tag==settings.Mode);
             key.IsEnabled=!removing;
             voiceSection.IsEnabled=!removing;
+            provider.SelectedItem=provider.Items.Cast<ComboBoxItem>().First(item=>
+                (string)item.Tag==(kokoro?SpeechSettings.KokoroProvider:SpeechSettings.ElevenLabsProvider));
+            elevenSection.Visibility=kokoro?Visibility.Collapsed:Visibility.Visible;
+            kokoroSection.Visibility=kokoro?Visibility.Visible:Visibility.Collapsed;
+            kokoroVoices.SelectedItem=kokoroVoices.Items.Cast<ComboBoxItem>().First(item=>(string)item.Tag==settings.KokoroVoice);
+            string speed=settings.KokoroSpeed.ToString("0.0#",CultureInfo.InvariantCulture);
+            if (kokoroSpeed.Text!=speed) kokoroSpeed.Text=speed;
+            kokoroState.Text=KokoroVoice.Installed?"Model found · runtime\\"+KokoroVoice.FolderName:KokoroVoice.Missing;
+            kokoroState.Foreground=Ink(KokoroVoice.Installed?"#5C6573":"#C62828");
             if (voiceID.Text!=settings.VoiceID) voiceID.Text=settings.VoiceID;
 
             picker.Items.Clear();
@@ -225,14 +271,14 @@ sealed class VoicePreferences : DockPanel
 
     void LoadVoices() => Perform(async (client,token)=>
     {
-        voices=await client.Voices(token);
+        voices=await Client().Voices(token);
         if (voices.Count==0) error="No voices found. Enter a voice ID.";
         else if (voices.FirstOrDefault(voice=>voice.Id==settings.VoiceID) is { } match) settings.VoiceName=match.Name;
     });
 
-    void Preview() => Perform(async (client,token)=>
+    void Preview() => Perform(async (synth,token)=>
     {
-        byte[] audio=await client.Audio(PreviewText,settings,token);
+        byte[] audio=await synth.Audio(PreviewText,settings,token);
         await player.Play(audio,_=>{},token);
     });
 
@@ -249,7 +295,7 @@ sealed class VoicePreferences : DockPanel
         return makeClient(input.Length==0?readKey():input);
     }
 
-    void Perform(Func<Voice,CancellationToken,Task> action)
+    void Perform(Func<SpeechSynthesizing,CancellationToken,Task> action)
     {
         error="";
         settings=settings.Normalized();
@@ -259,13 +305,16 @@ sealed class VoicePreferences : DockPanel
         Pending=Run();
         async Task Run()
         {
-            try { await action(Client(),running.Token); }
+            try { await action(Synth(),running.Token); }
             catch (Exception e) { if (!running.IsCancellationRequested) error=e.Message; }
             if (running.IsCancellationRequested) return;
             operation=null;
             Sync();
         }
     }
+
+    /// The voice that reads the preview: Kokoro on this PC, or the ElevenLabs client.
+    SpeechSynthesizing Synth() => settings.UsesKokoro ? new KokoroVoice() : Client();
 
     void Save()
     {
@@ -274,7 +323,7 @@ sealed class VoicePreferences : DockPanel
             string input=key.Password.Trim();
             bool removing=remove.IsChecked==true;
             settings=settings.Normalized();
-            bool needsElevenLabs=!removing && (input.Length>0 || (settings.Enabled && !settings.FallbackToLocalSpeech));
+            bool needsElevenLabs=!settings.UsesKokoro && !removing && (input.Length>0 || (settings.Enabled && !settings.FallbackToLocalSpeech));
             if (needsElevenLabs) Client().SpeechRequest("Test",settings).Dispose();
             if (removing || input.Length>0) writeKey(removing?"":input);
             output.Stop();

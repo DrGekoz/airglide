@@ -1,6 +1,6 @@
-param([switch]$Whisper, [switch]$Movie)
+param([switch]$Whisper, [switch]$Movie, [switch]$Kokoro)
 $ErrorActionPreference = 'Stop'
-if (!$Whisper -and !$Movie) { throw 'Specify -Whisper or -Movie or both.' }
+if (!$Whisper -and !$Movie -and !$Kokoro) { throw 'Specify -Whisper, -Movie or -Kokoro, or several.' }
 $runtime = Join-Path $PSScriptRoot 'runtime'
 $stage = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
 New-Item -ItemType Directory -Path $stage, $runtime -Force | Out-Null
@@ -67,6 +67,14 @@ try {
         $archive = Download 'https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-essentials_build.zip' 'ffmpeg.zip' '04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4'
         Expand-Archive $archive -DestinationPath $stage
         Copy-Item "$stage\ffmpeg-7.1.1-essentials_build\bin\*.exe" $runtime -Force
+    }
+    if ($Kokoro) {
+        # Kokoro-82M for the local voice provider: 345 MB of ONNX, its voices, tokens and espeak data.
+        # tar.exe is part of Windows 10 1803 and later and reads .tar.bz2 itself.
+        $archive = Download 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2' 'kokoro-en-v0_19.tar.bz2' '912804855a04745fa77a30be545b3f9a5d15c4d66db00b88cbcd4921df605ac7'
+        tar.exe -xjf $archive '-C' $stage
+        if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $stage 'kokoro-en-v0_19\model.onnx'))) { throw 'Could not unpack kokoro-en-v0_19' }
+        Copy-Item (Join-Path $stage 'kokoro-en-v0_19') (Join-Path $runtime 'kokoro-en-v0_19') -Recurse -Force
     }
     Write-Host "Installed in $runtime"
 } finally {

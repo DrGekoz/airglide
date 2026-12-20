@@ -231,7 +231,12 @@ public class ReviewLineTests
             ["new line"] = ActionEffect.ChangesContent, ["delete word"] = ActionEffect.Deletes, ["enter"] = ActionEffect.ChangesContent,
             ["escape"] = ActionEffect.Harmless, ["tab"] = ActionEffect.Harmless, ["backspace"] = ActionEffect.CanLoseWork,
             ["scroll down"] = ActionEffect.Harmless, ["scroll up"] = ActionEffect.Harmless,
-            ["minimize window"] = ActionEffect.Harmless, ["maximize window"] = ActionEffect.Harmless
+            ["minimize window"] = ActionEffect.Harmless, ["maximize window"] = ActionEffect.Harmless,
+            ["paste plain"] = ActionEffect.ChangesContent, ["history"] = ActionEffect.Harmless,
+            ["downloads page"] = ActionEffect.Harmless, ["bookmark"] = ActionEffect.Harmless,
+            ["zoom reset"] = ActionEffect.Harmless, ["go to line"] = ActionEffect.Harmless,
+            ["save as"] = ActionEffect.ChangesContent, ["full screen"] = ActionEffect.Harmless,
+            ["comment line"] = ActionEffect.ChangesContent
         };
         Assert.Equal(expected.Keys.Order(), Shortcut.All.Select(shortcut => shortcut.Name).Order());
         var wrong = Shortcut.All.Select(shortcut => (shortcut.Name, Effect: ReviewLine.EffectOf(new ReviewFacts(Chooser.Person, "shortcut", shortcut.Name))))

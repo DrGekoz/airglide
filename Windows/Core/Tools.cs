@@ -33,6 +33,7 @@ partial class Tools
         "document" or "summary" => "Writing in Notepad",
         "reveal" => "Opening files in File Explorer",
         "calculate" => "Entering calculation",
+        _ when LocalActions.Handled(action) => LocalActions.Progress(action),
         _ => "Answering"
     };
 
@@ -80,7 +81,9 @@ partial class Tools
         if (IsExpression(expression)) return new("calculate", Text: expression);
         // The same sum as it is said: "add 2 and 2", "84 times 36", "open Calculator and add 2 and 2".
         if (SpokenSum.Expression(request) is { } sum) return new("calculate", Text: sum);
-        return ChartText.Spoken(words);
+        // Charts from spoken numbers first, then the wider model-less grammar: window and system
+        // control, timers, conversions, notes, files, the web and the clipboard.
+        return ChartText.Spoken(words) ?? LocalActions.Parse(words);
     }
 
     static bool IsExpression(string expression) =>

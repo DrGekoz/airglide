@@ -804,6 +804,44 @@ sealed class Session
             if (!narration.SpeakSelected(reply.Text, owner: Selected?.Id)) OpenVoice();
             return true;
         }
+        // Speaking commands: stop reading, read the selection, and a faster or slower Kokoro voice.
+        if (LocalActions.Speech(input) is { } voiceCommand)
+        {
+            switch (voiceCommand)
+            {
+                case "stop":
+                    if (narration.Speaking || narration.Synthesizing || narration.QueuedItems.Count > 0)
+                    {
+                        narration.Stop();
+                        Status = "Stopped reading";
+                    }
+                    else Status = "Nothing is being read.";
+                    return true;
+                case "silent":
+                    // "Do it without talking": stop the voice now and leave replies on screen only,
+                    // until the speaker button or Voice settings turn it back on.
+                    narration.Stop();
+                    bool wasTalking = narration.Settings.Enabled;
+                    if (wasTalking) narration.SetSettings(narration.Settings with { Enabled = false });
+                    Status = wasTalking ? "Silent · replies stay on screen" : "Silent already · replies stay on screen";
+                    return true;
+                case "faster":
+                case "slower":
+                    var voice = narration.Settings;
+                    if (!voice.UsesKokoro)
+                    {
+                        Status = "Speaking speed is for the Kokoro voice. Choose Kokoro in Voice settings.";
+                        return true;
+                    }
+                    var adjusted = voice with { KokoroSpeed = KokoroCatalog.Speed(voice.KokoroSpeed + (voiceCommand == "faster" ? 0.1 : -0.1)) };
+                    narration.SetSettings(adjusted);
+                    Status = $"Kokoro speed {adjusted.KokoroSpeed:0.0#}";
+                    return true;
+                case "selection":
+                    ReadSelectionAloud();
+                    return true;
+            }
+        }
         if (TaskListQuery.Parse(input) is { } query)
         {
             var snapshot = team.Snapshot();
@@ -877,6 +915,37 @@ sealed class Session
                 break;
         }
         return true;
+    }
+
+    /// Reads the foreground app's selected text aloud in the voice in use.
+    void ReadSelectionAloud() => _ = ReadSelectionAloudAsync();
+
+    async Task ReadSelectionAloudAsync()
+    {
+        var display = Desktop.Display(Current);
+        try
+        {
+            string selection = await Desktop.SelectedText(display, CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(selection))
+            {
+                Status = "Select some text first.";
+                return;
+            }
+            if (!narration.SpeakSelected(selection, SpeechSource.Selection)) OpenVoice();
+        }
+        catch (Exception error)
+        {
+            Status = error.Message;
+        }
+    }
+
+    /// Reads text aloud in the voice in use, for a note or the clipboard a local command asked for.
+    public bool Announce(string text)
+    {
+        string trimmed = (text ?? "").Trim();
+        if (trimmed.Length == 0) return false;
+        if (trimmed.Length > 1200) trimmed = trimmed[..1200] + "…";
+        return narration.Enqueue(new SpeechItem(trimmed, SpeechSource.Preview));
     }
 
     /// Stops one task at its next safe boundary and leaves the others alone.
@@ -1151,7 +1220,8 @@ sealed class Session
                 else if (!local && direct is { Action: "calculate" } sum && !SpokenSum.NamesCalculator(prompt))
                     step = new("done", Calculator.Evaluate(sum.Text));
                 else if (local) step = await RunTool(worker, config, display, origin, token);
-                else if (direct != null && (nativeActions || direct.Action == "calculate"))
+                else if (direct != null && (nativeActions || direct.Action == "calculate" || direct.Action == "answer" ||
+                    LocalActions.Handled(direct.Action)))
                     step = new("done", await Execute(direct, worker, display, origin, token));
                 else step = await RunVision(worker, config!, display, last, token);
                 token.ThrowIfCancellationRequested();

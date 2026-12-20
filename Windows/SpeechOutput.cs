@@ -14,6 +14,9 @@ sealed partial class SpeechOutput
     }
 
     static partial void StoredKey(ref bool stored) => stored = Vault.Read(SpeechSettings.Account).Length > 0;
+
+    // The local Kokoro voice is one of the two providers SpeechOutput can speak through.
+    static SpeechOutput() => LocalVoiceFactory = settings => settings.UsesKokoro ? new KokoroVoice() : null;
 }
 
 #if DEBUG

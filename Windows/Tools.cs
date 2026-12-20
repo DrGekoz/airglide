@@ -99,6 +99,12 @@ partial class Tools
                     } }, 490, 220, desktop);
                     message = result;
                     break;
+                case "window": case "system": case "power": case "mediakey": case "timer": case "remind":
+                case "note": case "todo": case "clipboard": case "files": case "recycle": case "web":
+                case "info": case "text":
+                    lastImage = null;
+                    message = await LocalActionsRunner.Run(step, desktop, token);
+                    break;
                 default: throw new UserIssue("Unknown tool.");
             }
         }
