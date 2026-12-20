@@ -77,7 +77,9 @@ static partial class LocalActions
 
     static Step Answer(string text) => new("answer", Text: text);
 
-    static readonly RegexOptions O = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
+    // A const, not a static field: area files build their regexes in field initializers and a partial
+    // class initializes its static fields in file order, so a readonly field could still be 0 there.
+    const RegexOptions O = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
 
     static string Clean(string words)
     {
@@ -111,7 +113,10 @@ static partial class LocalActions
             MathOrConvert(text) ?? Notes(text) ?? Clipboard(text) ?? Files(text) ?? Web(text) ?? Info(text);
         if (known != null) return known;
         foreach (var area in AreaParsers)
-            if (area.Parse(text) is { } step) return step;
+            if (area.Parse(text) is { } step)
+                // A phrase the fixed shortcut table already owns ("close this tab", "new tab") stays a
+                // shortcut: the area only takes words the shortcuts do not claim.
+                return Shortcut.Parse(cleaned) is null ? step : null;
         return null;
     }
 
@@ -762,8 +767,13 @@ static partial class LocalActions
         return null;
     }
 
+    // Words that name a browser belong to the browser area: "search for X in Opera", "google X in chrome".
+    static readonly Regex namesBrowser = new(
+        @"\b(?:in|on|with|using|from)\s+(?:opera(?:\s+gx)?|opera browser|chrome|google chrome|edge|microsoft edge|firefox|mozilla firefox|brave|vivaldi)\b", O);
+
     static Step? Web(string text)
     {
+        if (namesBrowser.IsMatch(text)) return null;
         if (searchYouTube.Match(text) is { Success: true } video)
         {
             string query = (video.Groups[1].Value + video.Groups[2].Value).Trim();
